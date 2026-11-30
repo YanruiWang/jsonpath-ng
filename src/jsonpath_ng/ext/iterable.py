@@ -33,21 +33,21 @@ class SortedThis(This):
         right = DatumInContext.wrap(right)
 
         # `_compare()` is only used as a sort key when `expressions` is truthy.
-        for expr in self.expressions:  # type: ignore[union-attr]
-            field, reverse = expr
-            l_datum = field.find(left)
-            r_datum = field.find(right)
+        for sort_key in self.expressions:  # type: ignore[union-attr]
+            field, reverse = sort_key
+            left_matches = field.find(left)
+            right_matches = field.find(right)
             if (
-                not l_datum
-                or not r_datum
-                or len(l_datum) > 1
-                or len(r_datum) > 1
-                or l_datum[0].value == r_datum[0].value
+                not left_matches
+                or not right_matches
+                or len(left_matches) > 1
+                or len(right_matches) > 1
+                or left_matches[0].value == right_matches[0].value
             ):
                 # NOTE(sileht): should we do something if the expression
                 # match multiple fields, for now ignore them
                 continue
-            elif l_datum[0].value < r_datum[0].value:
+            elif left_matches[0].value < right_matches[0].value:
                 return 1 if reverse else -1
             else:
                 return -1 if reverse else 1
