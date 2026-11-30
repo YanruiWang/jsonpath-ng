@@ -111,11 +111,17 @@ def _compare(op: StringOperator | t.Literal["=~"], left: t.Any, right: t.Any) ->
     For all other values, the ordering comparisons reduce to equality.
     """
 
-    if (_is_number(left) and _is_number(right)) or (
-        isinstance(left, str) and isinstance(right, str)
-    ):
+    if _is_orderable_pair(left, right):
         return OPERATOR_MAP[op](left, right)
     return EQUALITY_ONLY_OPERATOR_MAP[op](_equal(left, right))
+
+
+def _is_orderable_pair(left: t.Any, right: t.Any) -> bool:
+    """returns true if both values are numbers or both values are strings."""
+
+    both_numbers = _is_number(left) and _is_number(right)
+    both_strings = isinstance(left, str) and isinstance(right, str)
+    return both_numbers or both_strings
 
 
 def _query_to_str(path: t.Any, leading: bool = True) -> str:
