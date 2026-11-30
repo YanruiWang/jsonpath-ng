@@ -20,6 +20,21 @@ auto_id_field: str | None = None
 NOT_SET = object()
 LIST_KEY = object()
 
+# Measured crossover is ~130-170 removals,
+# so 64 is chosen to stay below that threshold.
+_MAX_IN_PLACE_DELETIONS = 64
+
+# This is a conservative check, and is biased toward quoting fields.
+# An `@` may begin a name only if a letter or underscore follows it.
+# Otherwise, the extended parser reads the `@` as the current node.
+_PLAIN_FIELD_REX = re.compile(r"^@?[A-Za-z_][A-Za-z0-9_@-]*$")
+
+
+def _is_plain_field_name(field: str) -> bool:
+    """Determine if *field* can be written without quotes."""
+
+    return _PLAIN_FIELD_REX.match(field) is not None
+
 
 Container: typing.TypeAlias = dict[typing.Any, typing.Any] | list[typing.Any]
 FilterFunction: typing.TypeAlias = typing.Callable[[typing.Any], bool]
@@ -859,18 +874,18 @@ class Fields(JSONPath):
 
     def __str__(self) -> str:
         # Enclose fields in quotes as needed.
-        # This is a conservative check, and is biased toward quoting fields.
-        # An `@` may begin a name only if a letter or underscore follows it.
-        # Otherwise, the extended parser reads the `@` as the current node.
         rendered_fields: list[str] = []
         for field in self.fields:
-            if (field == "*" and self._deprecated_wildcard_use) or re.match(
-                r"^@?[A-Za-z_][A-Za-z0-9_@-]*$", field
-            ):
+            if self._is_wildcard(field) or _is_plain_field_name(field):
                 rendered_fields.append(field)
             else:
                 rendered_fields.append(f"{field!r}")
         return ",".join(rendered_fields)
+
+    def _is_wildcard(self, field: str) -> bool:
+        """Determine if *field* is the deprecated wildcard rather than a name."""
+
+        return field == "*" and self._deprecated_wildcard_use
 
     def __repr__(self) -> str:
         fields = ",".join(map(repr, self.fields))
@@ -1052,12 +1067,10 @@ class Index(JSONPath):
         )
         positions_to_remove = [position for position in positions if fn(data[position])]
 
-        if len(positions_to_remove) <= 64:
+        if len(positions_to_remove) <= _MAX_IN_PLACE_DELETIONS:
             # Removing elements with `del` is fastest when only a few are removed,
             # but removing many elements near the front of a long list is quadratic.
             # Rebuilding the list once is linear, but costs more than a few deletions.
-            # Measured crossover is ~130-170 removals,
-            # so 64 is chosen to stay below that threshold.
             for position in sorted(positions_to_remove, reverse=True):
                 del data[position]
         else:
